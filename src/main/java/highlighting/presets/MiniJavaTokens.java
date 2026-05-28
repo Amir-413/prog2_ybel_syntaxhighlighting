@@ -18,14 +18,12 @@ public final class MiniJavaTokens {
         // Single-line comments
         Token.of(Pattern.compile("//[^\n]*"), MiniJavaColours.LINE_COMMENT_COLOUR),
         // String literals
-        Token.of(
-            Pattern.compile("\"([^\"\\\\]|\\\\.)*\""), MiniJavaColours.STRING_LITERAL_COLOUR),
+        Token.of(Pattern.compile("\"([^\"\\\\]|\\\\.)*\""), MiniJavaColours.STRING_LITERAL_COLOUR),
         // Character literals (exactly one char or one escape sequence)
         Token.of(Pattern.compile("'([^'\\\\]|\\\\.)'"), MiniJavaColours.CHAR_LITERAL_COLOUR),
         // Keywords (whole words only, not inside identifiers)
         Token.of(
-            Pattern.compile(
-                "\\b(package|import|class|public|private|final|return|null|new)\\b"),
+            Pattern.compile("\\b(package|import|class|public|private|final|return|null|new)\\b"),
             MiniJavaColours.KEYWORD_COLOUR),
         // Annotations (@ followed by letters or hyphens)
         Token.of(Pattern.compile("@[A-Za-z][A-Za-z-]*"), MiniJavaColours.ANNOTATION_COLOUR));
