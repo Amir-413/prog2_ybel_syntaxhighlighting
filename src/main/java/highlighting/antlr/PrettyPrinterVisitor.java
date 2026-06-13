@@ -34,52 +34,182 @@ public final class PrettyPrinterVisitor extends MiniJavaBaseVisitor<Void> {
   }
 
   // ----------------------------------------------------
-  // Structural methods – these enforce indentation and "one statement per line"
+  // Structural methods – these enforce indentation and "one statement per line".
   //
-  // TODO: implement the four structural visitXyz-methods below: visitCompilationUnit,
-  // visitClassBody, visitBlock, and visitStatement
+  // Design / contract:
+  // - visitClassBody / visitBlock own their braces and the line break after every member/statement;
+  //   they do NOT emit a trailing newline (the caller decides what comes next).
+  // - visitStatement emits the statement WITHOUT a trailing newline; the surrounding block adds it.
+  // - Non-structural rules (modifiers, types, expressions, qualified names, ...) are printed
+  // through
+  //   the inherited visitChildren()/visitTerminal() with the simple spacing heuristic below.
   // ----------------------------------------------------
 
   @Override
   public Void visitCompilationUnit(MiniJavaParser.CompilationUnitContext ctx) {
-    // TODO:
-    // Produce a nicely structured compilation unit:
-    // - package declaration (if present),
-    // - import declarations (one per line),
-    // - type declarations (one after another),
-    // with sensible blank lines between these parts.
+    // package? imports* types* — with a blank line between the three sections and between types.
+    boolean first = true;
+
+    if (ctx.packageDecl() != null) {
+      visit(ctx.packageDecl()); // "package qualifiedName ;"
+      nl();
+      first = false;
+    }
+
+    if (!ctx.importDecl().isEmpty()) {
+      if (!first) nl(); // blank line between package and imports
+      for (MiniJavaParser.ImportDeclContext imp : ctx.importDecl()) {
+        visit(imp); // "import qualifiedName ;"
+        nl();
+      }
+      first = false;
+    }
+
+    for (MiniJavaParser.TypeDeclContext type : ctx.typeDecl()) {
+      if (!first) nl(); // blank line before each type declaration
+      visit(type); // class header tokens + visitClassBody for the body
+      nl();
+      first = false;
+    }
+
     return null;
   }
 
   @Override
   public Void visitClassBody(MiniJavaParser.ClassBodyContext ctx) {
-    // TODO:
-    // Format the contents of a class body:
-    // - opening and closing brace,
-    // - one member declaration per line,
-    // - members indented relative to the class.
+    openBrace(); // " {" (or "{" at line start) + newline
+    currentIndent++;
+
+    boolean firstMember = true;
+    boolean prevWasMethod = false;
+    for (MiniJavaParser.ClassBodyDeclarationContext d : ctx.classBodyDeclaration()) {
+      MiniJavaParser.MemberDeclContext member = d.memberDecl();
+      if (member == null) continue; // skip a stray ';' (empty class-body declaration)
+
+      boolean isMethod = member.methodDecl() != null || member.constructorDecl() != null;
+      // Optional enhancement: a blank line separates methods/constructors from their neighbours.
+      if (!firstMember && (prevWasMethod || isMethod)) nl();
+
+      visit(member); // one member declaration ...
+      nl(); // ... on its own line
+
+      firstMember = false;
+      prevWasMethod = isMethod;
+    }
+
+    currentIndent--;
+    closeBrace(); // "}" indented like the class header, no trailing newline
     return null;
   }
 
   @Override
   public Void visitBlock(MiniJavaParser.BlockContext ctx) {
-    // TODO:
-    // Format a block:
-    // - opening and closing brace,
-    // - one blockStatement per line,
-    // - nested blocks indented further.
+    openBrace();
+    currentIndent++;
+
+    for (MiniJavaParser.BlockStatementContext bs : ctx.blockStatement()) {
+      if (bs.localVarDecl() == null && bs.statement() == null) continue; // skip a stray ';'
+      visit(bs); // localVarDecl ("...;") or statement
+      nl(); // one block statement per line
+    }
+
+    currentIndent--;
+    closeBrace();
     return null;
   }
 
   @Override
   public Void visitStatement(MiniJavaParser.StatementContext ctx) {
-    // TODO:
-    // Ensure that each statement (if/while/return/block/...) ends up
-    // on exactly one line, with proper indentation for nested statements.
+    // if '(' expression ')' statement ('else' statement)?
+    if (ctx.IF() != null) {
+      write("if (");
+      visit(ctx.expression());
+      write(")");
+      emitBody(ctx.statement(0)); // then branch
+      if (ctx.ELSE() != null) emitElse(ctx.statement(0), ctx.statement(1));
+      return null;
+    }
+
+    // while '(' expression ')' statement
+    if (ctx.WHILE() != null) {
+      write("while (");
+      visit(ctx.expression());
+      write(")");
+      emitBody(ctx.statement(0));
+      return null;
+    }
+
+    // 'return' expression? ';'
+    if (ctx.RETURN() != null) {
+      write("return");
+      if (ctx.expression() != null) {
+        write(" ");
+        visit(ctx.expression());
+      }
+      write(";");
+      return null;
+    }
+
+    // statement: block  (a standalone nested block)
+    if (ctx.block() != null) {
+      visit(ctx.block());
+      return null;
+    }
+
+    // expression ';'
+    visit(ctx.expression());
+    write(";");
     return null;
   }
 
-  // ---------------- helper methods ----------------
+  // ---------------- structural helpers ----------------
+
+  /**
+   * Emit the body of an if/while/else: a block stays on the line ("...) {"), a single statement
+   * goes on its own indented line.
+   */
+  private void emitBody(MiniJavaParser.StatementContext body) {
+    if (body.block() != null) {
+      visit(body.block()); // " {" ... "}" attached to the preceding ")"
+    } else {
+      nl();
+      currentIndent++;
+      visit(body);
+      currentIndent--;
+    }
+  }
+
+  /**
+   * Emit the else part. Places it as "} else ..." after a then-block and keeps "else if" on one
+   * line (optional enhancement); otherwise falls back to "else" on its own line.
+   */
+  private void emitElse(
+      MiniJavaParser.StatementContext thenBranch, MiniJavaParser.StatementContext elseBranch) {
+    if (thenBranch.block() != null) {
+      write(" else"); // attaches to the closing "}" of the then-block -> "} else"
+    } else {
+      nl();
+      write("else");
+    }
+
+    if (elseBranch.IF() != null) {
+      write(" ");
+      visit(elseBranch); // "else if (...) ..."
+    } else {
+      emitBody(elseBranch); // block -> " else {" ; single statement -> own indented line
+    }
+  }
+
+  private void openBrace() {
+    write(atLineStart ? "{" : " {");
+    nl();
+  }
+
+  private void closeBrace() {
+    write("}");
+  }
+
+  // ---------------- low-level helper methods ----------------
 
   private void indent() {
     if (atLineStart) {

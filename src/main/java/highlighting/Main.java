@@ -21,6 +21,6 @@ public class Main {
     // and go ...
     EditorUI.show(Texts.START_TEXT, regex);
     EditorUI.show(Texts.START_TEXT, scanning);
-    // EditorUI.show(Texts.START_TEXT, antlrToken);
+    EditorUI.show(Texts.START_TEXT, antlrToken); // Phase III (sheet 05): now implemented
   }
 }

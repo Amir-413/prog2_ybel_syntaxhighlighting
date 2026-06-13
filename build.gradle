@@ -60,6 +60,15 @@ tasks.named('run') {
     standardInput = System.in
 }
 
+// Task 1.2, step 3: run the MiniJava pretty-printer console demo
+tasks.register('prettyPrint', JavaExec) {
+    group = 'application'
+    description = 'Run the MiniJava pretty-printer demo (asks for the indentation width).'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'highlighting.antlr.PrettyPrinterDemo'
+    standardInput = System.in
+}
+
 test {
     useJUnitPlatform()
 }
